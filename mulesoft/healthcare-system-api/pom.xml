@@ -11,6 +11,20 @@
     <mule.maven.plugin.version>4.3.0</mule.maven.plugin.version>
     <mule.runtime.version>4.9.0</mule.runtime.version>
   </properties>
+  <repositories>
+    <repository>
+      <id>mulesoft-public</id>
+      <name>MuleSoft Public Repository</name>
+      <url>https://repository.mulesoft.org/nexus/content/repositories/public/</url>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>mulesoft-public</id>
+      <name>MuleSoft Public Repository</name>
+      <url>https://repository.mulesoft.org/nexus/content/repositories/public/</url>
+    </pluginRepository>
+  </pluginRepositories>
   <build>
     <plugins>
       <plugin>
