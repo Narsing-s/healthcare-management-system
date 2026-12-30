@@ -1,0 +1,11 @@
+http:
+  host: "0.0.0.0"
+  port: "8081"
+snowflake:
+  account: "${SNOWFLAKE_ACCOUNT}"
+  user: "${SNOWFLAKE_USER}"
+  password: "${SNOWFLAKE_PASSWORD}"
+  role: "${SNOWFLAKE_ROLE:ACCOUNTADMIN}"
+  warehouse: "${SNOWFLAKE_WAREHOUSE:COMPUTE_WH}"
+  database: "${SNOWFLAKE_DATABASE:MYDATABASE}"
+  schema: "${SNOWFLAKE_SCHEMA:PUBLIC}"
