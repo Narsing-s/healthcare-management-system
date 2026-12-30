@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+  <configuration-properties file="config.yaml"/>
+  <http:listener-config name="HTTP_Listener_config">
+    <http:listener-connection host="${http.host}" port="${http.port}"/>
+  </http:listener-config>
+  <db:config name="Snowflake_Config">
+    <db:generic-connection
+      driverClassName="net.snowflake.client.jdbc.SnowflakeDriver"
+      url="jdbc:snowflake://${snowflake.account}.snowflakecomputing.com/?db=${snowflake.database}&amp;schema=${snowflake.schema}&amp;warehouse=${snowflake.warehouse}&amp;role=${snowflake.role}"
+      user="${snowflake.user}" password="${snowflake.password}"/>
+  </db:config>
+
+  <flow name="health-flow">
+    <http:listener config-ref="HTTP_Listener_config" path="/api/health" allowedMethods="GET"/>
+    <set-payload value='#[{status: "UP", service: "healthcare-system-api", database: "Snowflake"}]'/>
+  </flow>
+
+  <flow name="get-patients-flow">
+    <http:listener config-ref="HTTP_Listener_config" path="/api/patients" allowedMethods="GET"/>
+    <db:select config-ref="Snowflake_Config"><db:sql>SELECT PATIENT_ID AS "patientId", FULL_NAME AS "fullName", DATE_OF_BIRTH AS "dateOfBirth", GENDER AS "gender", PHONE AS "phone", EMAIL AS "email", STATUS AS "status" FROM HC_PATIENTS WHERE STATUS &lt;&gt; 'DELETED' ORDER BY CREATED_AT DESC</db:sql></db:select>
+    <ee:transform><ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload
+]]></ee:set-payload></ee:message></ee:transform>
+  </flow>
+
+  <flow name="create-patient-flow">
+    <http:listener config-ref="HTTP_Listener_config" path="/api/patients" allowedMethods="POST"/>
+    <ee:transform><ee:message><ee:set-variable variableName="patient"><![CDATA[%dw 2.0
+output application/java
+---
+{
+  id: uuid(),
+  fullName: (payload.fullName default "") as String,
+  dateOfBirth: payload.dateOfBirth default null,
+  gender: payload.gender default null,
+  phone: (payload.phone default "") as String,
+  email: payload.email default null
+}
+]]></ee:set-variable></ee:message></ee:transform>
+    <choice>
+      <when expression="#[isEmpty(vars.patient.fullName) or isEmpty(vars.patient.phone)]">
+        <set-variable variableName="httpStatus" value="400"/>
+        <set-payload value='#[{error: "fullName and phone are required"}]'/>
+      </when>
+      <otherwise>
+        <db:insert config-ref="Snowflake_Config">
+          <db:sql>INSERT INTO HC_PATIENTS (PATIENT_ID, FULL_NAME, DATE_OF_BIRTH, GENDER, PHONE, EMAIL) VALUES (:id, :fullName, TRY_TO_DATE(:dateOfBirth), :gender, :phone, :email)</db:sql>
+          <db:input-parameters><![CDATA[#[{id: vars.patient.id, fullName: vars.patient.fullName, dateOfBirth: vars.patient.dateOfBirth, gender: vars.patient.gender, phone: vars.patient.phone, email: vars.patient.email}]]]></db:input-parameters>
+        </db:insert>
+        <set-payload value="#[vars.patient ++ {patientId: vars.patient.id, status: 'ACTIVE'}]"/>
+        <set-variable variableName="httpStatus" value="201"/>
+      </otherwise>
+    </choice>
+    <error-handler><on-error-propagate type="ANY"><set-variable variableName="httpStatus" value="500"/><set-payload value='#[{error: "Patient operation failed"}]'/></on-error-propagate></error-handler>
+  </flow>
+
+  <flow name="get-doctors-flow">
+    <http:listener config-ref="HTTP_Listener_config" path="/api/doctors" allowedMethods="GET"/>
+    <db:select config-ref="Snowflake_Config"><db:sql>SELECT DOCTOR_ID AS "doctorId", FULL_NAME AS "fullName", SPECIALTY AS "specialty", DEPARTMENT AS "department", PHONE AS "phone" FROM HC_DOCTORS WHERE STATUS = 'ACTIVE' ORDER BY FULL_NAME</db:sql></db:select>
+  </flow>
+
+  <flow name="get-appointments-flow">
+    <http:listener config-ref="HTTP_Listener_config" path="/api/appointments" allowedMethods="GET"/>
+    <db:select config-ref="Snowflake_Config"><db:sql>SELECT a.APPOINTMENT_ID AS "appointmentId", p.FULL_NAME AS "patientName", d.FULL_NAME AS "doctorName", a.APPOINTMENT_DATE AS "appointmentDate", a.STATUS AS "status" FROM HC_APPOINTMENTS a JOIN HC_PATIENTS p ON p.PATIENT_ID=a.PATIENT_ID JOIN HC_DOCTORS d ON d.DOCTOR_ID=a.DOCTOR_ID ORDER BY a.APPOINTMENT_DATE DESC</db:sql></db:select>
+  </flow>
+
+  <flow name="get-medical-records-flow">
+    <http:listener config-ref="HTTP_Listener_config" path="/api/medical-records" allowedMethods="GET"/>
+    <set-variable variableName="patientId" value="#[attributes.queryParams.patientId default '']"/>
+    <db:select config-ref="Snowflake_Config">
+      <db:sql>SELECT RECORD_ID AS "recordId", PATIENT_ID AS "patientId", RECORD_DATE AS "recordDate", DIAGNOSIS AS "diagnosis", CLINICAL_NOTES AS "clinicalNotes" FROM HC_MEDICAL_RECORDS WHERE (:patientId = '' OR PATIENT_ID = :patientId) ORDER BY RECORD_DATE DESC</db:sql>
+      <db:input-parameters><![CDATA[#[{patientId: vars.patientId}]]]></db:input-parameters>
+    </db:select>
+  </flow>
+</mule>
