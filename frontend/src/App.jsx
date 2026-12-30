@@ -39,14 +39,14 @@ function App() {
     let active = true;
     async function load() {
       try {
-        const [health, p, d, a] = await Promise.all([
-          request('/health'), request('/patients'), request('/doctors'), request('/appointments')
+        const [health, p, d, a, mr] = await Promise.all([
+          request('/health'), request('/patients'), request('/doctors'), request('/appointments'), request('/medical-records')
         ]);
         if (!active) return;
         setConnected(health.status === 'UP');
         setPatients(Array.isArray(p) ? p : p.data || []);
         setDoctors(Array.isArray(d) ? d : d.data || []);
-        setAppointments(Array.isArray(a) ? a : a.data || []);
+        setAppointments(Array.isArray(a) ? a : a.data || []);\n        setRecords(Array.isArray(mr) ? mr : mr.data || []);
       } catch {
         if (active) setConnected(false);
       }
