@@ -85,4 +85,42 @@ output application/java
       <db:input-parameters><![CDATA[#[{patientId: vars.patientId}]]]></db:input-parameters>
     </db:select>
   </flow>
+
+  <flow name="create-appointment-flow">
+    <http:listener config-ref="HTTP_Listener_config" path="/api/appointments" allowedMethods="POST"/>
+    <ee:transform><ee:message><ee:set-variable variableName="appointment"><![CDATA[%dw 2.0
+output application/java
+---
+{
+  id: uuid(),
+  patientId: (payload.patientId default "") as String,
+  doctorId: (payload.doctorId default "") as String,
+  appointmentDate: (payload.appointmentDate default "") as String,
+  reason: payload.reason default null
+}
+]]></ee:set-variable></ee:message></ee:transform>
+    <choice>
+      <when expression="#[isEmpty(vars.appointment.patientId) or isEmpty(vars.appointment.doctorId) or isEmpty(vars.appointment.appointmentDate)]">
+        <set-payload value='#[{error: "patientId, doctorId and appointmentDate are required"}]'/>
+      </when>
+      <otherwise>
+        <db:insert config-ref="Snowflake_Config">
+          <db:sql>INSERT INTO HC_APPOINTMENTS (APPOINTMENT_ID, PATIENT_ID, DOCTOR_ID, APPOINTMENT_DATE, REASON, STATUS) VALUES (:id, :patientId, :doctorId, TRY_TO_TIMESTAMP_NTZ(:appointmentDate), :reason, 'SCHEDULED')</db:sql>
+          <db:input-parameters><![CDATA[#[vars.appointment]]]></db:input-parameters>
+        </db:insert>
+        <set-payload value="#[vars.appointment ++ {appointmentId: vars.appointment.id, status: 'SCHEDULED'}]"/>
+      </otherwise>
+    </choice>
+  </flow>
+
+  <flow name="cancel-appointment-flow">
+    <http:listener config-ref="HTTP_Listener_config" path="/api/appointments/{appointmentId}/cancel" allowedMethods="POST"/>
+    <set-variable variableName="appointmentId" value="#[attributes.uriParams.appointmentId]"/>
+    <db:update config-ref="Snowflake_Config">
+      <db:sql>UPDATE HC_APPOINTMENTS SET STATUS = 'CANCELLED', UPDATED_AT = CURRENT_TIMESTAMP() WHERE APPOINTMENT_ID = :appointmentId AND STATUS = 'SCHEDULED'</db:sql>
+      <db:input-parameters><![CDATA[#[{appointmentId: vars.appointmentId}]]]></db:input-parameters>
+    </db:update>
+    <set-payload value="#[{appointmentId: vars.appointmentId, status: 'CANCELLED'}]"/>
+  </flow>
+
 </mule>
