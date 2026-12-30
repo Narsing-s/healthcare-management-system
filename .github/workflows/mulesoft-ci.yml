@@ -1,0 +1,20 @@
+name: MuleSoft Build
+on:
+  push:
+    paths: ['mulesoft/**']
+  pull_request:
+    paths: ['mulesoft/**']
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compile MuleSoft project
+        working-directory: mulesoft/healthcare-system-api
+        run: mvn -B -DskipMunitTests package
