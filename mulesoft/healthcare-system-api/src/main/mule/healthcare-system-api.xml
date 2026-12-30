@@ -54,7 +54,7 @@ output application/java
 ]]></ee:set-variable></ee:message></ee:transform>
     <choice>
       <when expression="#[isEmpty(vars.patient.fullName) or isEmpty(vars.patient.phone)]">
-        <set-variable variableName="httpStatus" value="400"/>
+        <set-variable variableName="httpStatus" value="#[400]"/>
         <set-payload value='#[{error: "fullName and phone are required"}]'/>
       </when>
       <otherwise>
@@ -64,7 +64,7 @@ output application/java
         </db:select>
         <choice>
           <when expression="#[!isEmpty(vars.existingPatients)]">
-            <set-variable variableName="httpStatus" value="409"/>
+            <set-variable variableName="httpStatus" value="#[409]"/>
             <set-payload value='#[{error: "A patient with this phone number or email already exists", code: "DUPLICATE_PATIENT"}]'/>
           </when>
           <otherwise>
@@ -78,7 +78,7 @@ output application/java
         </choice>
       </otherwise>
     </choice>
-    <error-handler><on-error-propagate type="ANY"><set-variable variableName="httpStatus" value="500"/><set-payload value='#[{error: "Patient operation failed"}]'/></on-error-propagate></error-handler>
+    <error-handler><on-error-continue type="ANY"><set-variable variableName="httpStatus" value="#[500]"/><set-payload value='#[{error: "Patient operation failed"}]'/></on-error-propagate></error-handler>
   </flow>
 
   <flow name="get-doctors-flow">
@@ -101,7 +101,9 @@ output application/java
   </flow>
 
   <flow name="create-appointment-flow">
-    <http:listener config-ref="HTTP_Listener_config" path="/api/appointments" allowedMethods="POST"/>
+    <http:listener config-ref="HTTP_Listener_config" path="/api/appointments" allowedMethods="POST">
+      <http:response statusCode="#[vars.httpStatus default 201]"/>
+    </http:listener>
     <ee:transform><ee:message><ee:set-variable variableName="appointment"><![CDATA[%dw 2.0
 output application/java
 ---
@@ -115,6 +117,7 @@ output application/java
 ]]></ee:set-variable></ee:message></ee:transform>
     <choice>
       <when expression="#[isEmpty(vars.appointment.patientId) or isEmpty(vars.appointment.doctorId) or isEmpty(vars.appointment.appointmentDate)]">
+        <set-variable variableName="httpStatus" value="#[400]"/>
         <set-payload value='#[{error: "patientId, doctorId and appointmentDate are required"}]'/>
       </when>
       <otherwise>
