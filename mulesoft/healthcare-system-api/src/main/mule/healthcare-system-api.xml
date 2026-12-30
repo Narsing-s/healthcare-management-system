@@ -37,7 +37,9 @@ payload
   </flow>
 
   <flow name="create-patient-flow">
-    <http:listener config-ref="HTTP_Listener_config" path="/api/patients" allowedMethods="POST"/>
+    <http:listener config-ref="HTTP_Listener_config" path="/api/patients" allowedMethods="POST">
+      <http:response statusCode="#[vars.httpStatus default 201]"/>
+    </http:listener>
     <ee:transform><ee:message><ee:set-variable variableName="patient"><![CDATA[%dw 2.0
 output application/java
 ---
@@ -46,8 +48,8 @@ output application/java
   fullName: (payload.fullName default "") as String,
   dateOfBirth: payload.dateOfBirth default null,
   gender: payload.gender default null,
-  phone: (payload.phone default "") as String,
-  email: payload.email default null
+  phone: trim((payload.phone default "") as String),
+  email: if (isEmpty(trim((payload.email default "") as String))) null else lower(trim((payload.email default "") as String))
 }
 ]]></ee:set-variable></ee:message></ee:transform>
     <choice>
@@ -56,12 +58,24 @@ output application/java
         <set-payload value='#[{error: "fullName and phone are required"}]'/>
       </when>
       <otherwise>
-        <db:insert config-ref="Snowflake_Config">
-          <db:sql>INSERT INTO HC_PATIENTS (PATIENT_ID, FULL_NAME, DATE_OF_BIRTH, GENDER, PHONE, EMAIL) VALUES (:id, :fullName, TRY_TO_DATE(:dateOfBirth), :gender, :phone, :email)</db:sql>
-          <db:input-parameters><![CDATA[#[{id: vars.patient.id, fullName: vars.patient.fullName, dateOfBirth: vars.patient.dateOfBirth, gender: vars.patient.gender, phone: vars.patient.phone, email: vars.patient.email}]]]></db:input-parameters>
-        </db:insert>
-        <set-payload value="#[vars.patient ++ {patientId: vars.patient.id, status: 'ACTIVE'}]"/>
-        <set-variable variableName="httpStatus" value="201"/>
+        <db:select config-ref="Snowflake_Config" target="existingPatients">
+          <db:sql>SELECT PATIENT_ID FROM HC_PATIENTS WHERE STATUS &lt;&gt; 'DELETED' AND (PHONE = :phone OR (:email IS NOT NULL AND LOWER(EMAIL) = :email)) LIMIT 1</db:sql>
+          <db:input-parameters><![CDATA[#[{phone: vars.patient.phone, email: vars.patient.email}]]]></db:input-parameters>
+        </db:select>
+        <choice>
+          <when expression="#[!isEmpty(vars.existingPatients)]">
+            <set-variable variableName="httpStatus" value="409"/>
+            <set-payload value='#[{error: "A patient with this phone number or email already exists", code: "DUPLICATE_PATIENT"}]'/>
+          </when>
+          <otherwise>
+            <db:insert config-ref="Snowflake_Config">
+              <db:sql>INSERT INTO HC_PATIENTS (PATIENT_ID, FULL_NAME, DATE_OF_BIRTH, GENDER, PHONE, EMAIL) VALUES (:id, :fullName, TRY_TO_DATE(:dateOfBirth), :gender, :phone, :email)</db:sql>
+              <db:input-parameters><![CDATA[#[{id: vars.patient.id, fullName: vars.patient.fullName, dateOfBirth: vars.patient.dateOfBirth, gender: vars.patient.gender, phone: vars.patient.phone, email: vars.patient.email}]]]></db:input-parameters>
+            </db:insert>
+            <set-payload value="#[vars.patient ++ {patientId: vars.patient.id, status: 'ACTIVE'}]"/>
+            <set-variable variableName="httpStatus" value="201"/>
+          </otherwise>
+        </choice>
       </otherwise>
     </choice>
     <error-handler><on-error-propagate type="ANY"><set-variable variableName="httpStatus" value="500"/><set-payload value='#[{error: "Patient operation failed"}]'/></on-error-propagate></error-handler>

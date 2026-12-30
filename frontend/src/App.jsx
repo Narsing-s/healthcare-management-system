@@ -107,9 +107,21 @@ function App() {
   </div>;
 }
 
+function calculateAge(dateOfBirth) {
+  if (!dateOfBirth) return null;
+  const dob = new Date(dateOfBirth);
+  if (Number.isNaN(dob.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const beforeBirthday = today.getMonth() < dob.getMonth() ||
+    (today.getMonth() === dob.getMonth() && today.getDate() < dob.getDate());
+  if (beforeBirthday) age -= 1;
+  return age >= 0 ? age : null;
+}
+
 function PatientTable({ patients }) {
   if (!patients.length) return <div className="empty">No patient records found.</div>;
-  return <div className="table-wrap"><table><thead><tr><th>PATIENT</th><th>PATIENT ID</th><th>AGE / GENDER</th><th>CONTACT</th><th>STATUS</th></tr></thead><tbody>{patients.map((p, i) => <tr key={p.patientId || p.id || i}><td><div className="person"><span className="person-avatar">{(p.fullName || 'P').split(' ').map(x=>x[0]).slice(0,2).join('')}</span><b>{p.fullName}</b></div></td><td>{p.patientId || p.id || '—'}</td><td>{p.age ? `${p.age} / ` : ''}{p.gender || '—'}</td><td>{p.phone || '—'}</td><td><span className="status">{p.status || 'Active'}</span></td></tr>)}</tbody></table></div>;
+  return <div className="table-wrap"><table><thead><tr><th>PATIENT</th><th>PATIENT ID</th><th>AGE / GENDER</th><th>CONTACT</th><th>STATUS</th></tr></thead><tbody>{patients.map((p, i) => <tr key={p.patientId || p.id || i}><td><div className="person"><span className="person-avatar">{(p.fullName || 'P').split(' ').map(x=>x[0]).slice(0,2).join('')}</span><b>{p.fullName}</b></div></td><td>{p.patientId || p.id || '—'}</td><td>{(p.age ?? calculateAge(p.dateOfBirth)) !== null && (p.age ?? calculateAge(p.dateOfBirth)) !== undefined ? `${p.age ?? calculateAge(p.dateOfBirth)} / ` : '— / '}{p.gender || '—'}</td><td>{p.phone || '—'}</td><td><span className="status">{p.status || 'Active'}</span></td></tr>)}</tbody></table></div>;
 }
 function DataTable({ rows, columns }) {
   if (!rows?.length) return <div className="empty">No records available yet.</div>;
