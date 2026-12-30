@@ -74,15 +74,25 @@ Open `mulesoft/healthcare-system-api` in Anypoint Studio 7.21+ with Mule 4.9.0, 
 
 - `GET /api/health`
 - `GET /api/patients`
-- `GET /api/patients/{id}`
-- `POST /api/patients`
-- `PUT /api/patients/{id}`
-- `GET /api/doctors`
-- `GET /api/appointments`
-- `POST /api/appointments`
-- `GET /api/medical-records?patientId={id}`
+- `GET /api/patients` — list active patients
+- `POST /api/patients` — register a patient; rejects an existing active phone number or email with HTTP 409
+- `GET /api/doctors` — list active doctors
+- `GET /api/appointments` — list appointments
+- `POST /api/appointments` — schedule an appointment
+- `POST /api/appointments/{appointmentId}/cancel` — cancel a scheduled appointment
+- `GET /api/medical-records?patientId={id}` — list clinical records, optionally filtered by patient
 
-All write endpoints require valid JSON. Patient and appointment validation is implemented in the Mule flow. Production authentication/authorization is not yet implemented; do not expose the API publicly until it is.
+All write endpoints require valid JSON. Patient registration performs a service-layer duplicate check against active phone numbers and email addresses. This check improves normal duplicate handling but is not a concurrency-safe uniqueness guarantee: Snowflake standard-table primary-key/unique constraints are informational, so concurrent requests can still race. Add a serialized/idempotent write strategy before production use. The current API does not yet implement patient update, patient-by-ID retrieval, doctor CRUD, appointment rescheduling, prescription, invoice, or payment endpoints.
+
+The frontend must be configured with `VITE_API_BASE_URL` and the MuleSoft listener must be configured with an explicit CORS policy allowing only the deployed frontend origin and required methods/headers. CORS, authentication, and authorization must be verified at the deployed runtime; do not use wildcard origins with credentials.
+
+## Incremental upgrade notes
+
+- Existing tables and demo data are preserved; no destructive database migration is included.
+- Patient age is derived in the frontend from `DATE_OF_BIRTH`, avoiding a redundant stored age value.
+- Patient registration now returns HTTP 409 for an active record with a matching phone number or email.
+- Validate the frontend build and MuleSoft Maven build in GitHub Actions before merging.
+- Confirm CORS, API routing, Snowflake connectivity, and duplicate behavior against a non-production runtime before deployment.
 
 ## Security and compliance
 
