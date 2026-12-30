@@ -46,7 +46,8 @@ function App() {
         setConnected(health.status === 'UP');
         setPatients(Array.isArray(p) ? p : p.data || []);
         setDoctors(Array.isArray(d) ? d : d.data || []);
-        setAppointments(Array.isArray(a) ? a : a.data || []);\n        setRecords(Array.isArray(mr) ? mr : mr.data || []);
+        setAppointments(Array.isArray(a) ? a : a.data || []);
+        setRecords(Array.isArray(mr) ? mr : mr.data || []);
       } catch {
         if (active) setConnected(false);
       }
